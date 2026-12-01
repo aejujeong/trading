@@ -1325,7 +1325,7 @@
       const myGain = (endAct!=null && startAct!=null) ? endAct - startAct : null;
       const rateDone = myGain!=null && gain>0 ? myGain/gain : null;
       const sign = v => (v>=0?'+':'')+man(v);
-      mrows += `<tr><td class="gl" style="${current?'font-weight:800;':''}">${m}개월차${current?' ◀ 지금':''}</td><td>${dateOf(to)}</td>
+      mrows += `<tr><td class="gl" style="${current?'font-weight:800;':''}">${m}개월차${current?' ◀ 지금':''}</td>
         <td>${man(last.total)}</td>
         <td>${endAct!=null?`<span class="${endAct>=last.total?'pos':'neg'}" style="font-weight:700;">${man(endAct)}</span>`:'-'}</td>
         <td>${man(gain)}</td>
@@ -1364,7 +1364,7 @@
         <div style="font-size:15px;font-weight:700;color:var(--page-text,var(--htext));margin:6px 0 2px;">월별 목표</div>
         <div style="font-size:11.5px;color:var(--hdim);margin-bottom:8px;">목표 수익·내 수익은 그 달 안에서 번 금액, 달성률은 내 수익 ÷ 목표 수익 (진행 중인 달은 지금까지)</div>
         <div class="gtbl-wrap"><table class="gtbl">
-          <tr><th>월</th><th>월말</th><th>목표 총자산</th><th>내 총자산</th><th>목표 수익</th><th>내 수익</th><th>달성률</th></tr>
+          <tr><th>월</th><th>목표 총자산</th><th>내 총자산</th><th>목표 수익</th><th>내 수익</th><th>달성률</th></tr>
           ${mrows}
         </table></div>
         <div style="font-size:11.5px;color:var(--hdim);margin-top:10px;line-height:1.6;">손실 없이 매일 같은 수익률을 낸다는 가정의 목표표입니다. 환율은 현재 ${fmtNum(rate)}원으로 계산하고, 실제 총자산은 1분마다 OKX에서 갱신됩니다.</div>
