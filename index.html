@@ -692,7 +692,8 @@
       storageGet('capitalUsdt', null),
       storageGet('okxBalance', null),
       storageGet('okxTransfers', null),
-    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; return r; });
+      storageGet('capitalSince', null),
+    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; state.capitalSince = r[11]; return r; });
     state.settings = settings;
     let settingsChanged = false;
     CATS.forEach(c=>{
@@ -1229,7 +1230,10 @@
   function renderLogTab(){
     const total = state.trades.length;
     const openAmount = state.trades.reduce((s,t)=> s + tradeRemainingAmount(t), 0);
-    const totalPnl = state.trades.reduce((s,t)=> s + tradeRealizedPnl(t), 0);
+    // 누적 손익: 시작 자본금을 정한 시점(2026-11-22 21:11) 이후 청산된 매매만 (그 전 손익은 이미 자본금에 들어가 있음)
+    const pnlSince = state.currentJournal!=='journal2' ? (toNum(state.capitalSince) || Date.parse('2026-11-22T12:11:07Z')) : 0;
+    const closedAt = t => Math.max(0, ...(t.sells||[]).map(x=>toNum(x.id)||0));
+    const totalPnl = state.trades.filter(t=> !pnlSince || closedAt(t) >= pnlSince).reduce((s,t)=> s + tradeRealizedPnl(t), 0);
     const totalReturnPct = state.capital ? (totalPnl/state.capital*100) : 0;
     const totalWithdrawn = state.withdrawals.reduce((s,w)=> s + (toNum(w.amount)||0), 0);
     // OKX 실제 총잔고가 있으면(연동 기능이 5분마다 저장) 그 값을 현재 총금액으로 씀 — 입출금을 따로 안 적어도 OKX와 같게
@@ -1279,6 +1283,7 @@
             <div class="stat"><div class="k">투자중 금액</div><div class="v">${fmtNum(openAmount)}</div></div>
             <div class="stat" style="cursor:pointer;" data-action="toggle-pnl-breakdown">
               <div class="k">누적 손익 · 수익률 ${state.showPnlBreakdown?'▲':'▼'}</div>
+              ${pnlSince ? `<div style="font-size:10px;color:var(--hdim);margin-top:1px;">${new Date(pnlSince).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})} 이후 청산분</div>` : ''}
               <div class="v ${totalPnl>0?'pos':totalPnl<0?'neg':''}">${totalPnl>0?'+':''}${fmtNum(totalPnl)} <span style="font-size:13px;">(${totalReturnPct>0?'+':''}${totalReturnPct.toFixed(2)}%)</span></div>
             </div>
             <div class="stat">
