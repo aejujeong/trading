@@ -163,6 +163,8 @@
 
   .log-layout{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start;position:relative;}
   .log-col-right{position:sticky;top:20px;padding-left:32px;border-left:1px dashed var(--border-onbg);}
+  .log-layout.single{grid-template-columns:1fr;max-width:760px;margin:0 auto;}
+  .log-layout.single .log-col-right{position:static;padding-left:0;border-left:none;display:block !important;}
   @media (max-width:860px){
     .log-layout{grid-template-columns:1fr;overflow:hidden;}
     .log-col-right{position:static;padding-left:0;border-left:none;}
@@ -302,7 +304,7 @@
     tickerDropdownOpen: false,
     formPhotos: [],
     viewingPhoto: null,
-    mobileView: 'form',
+    mobileView: 'history',
     usdtRate: 1380,
     amountInputMode: 'krw',
     editingUsdtRate: false,
@@ -849,9 +851,9 @@
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="tabs">
-              <div class="tab ${state.tab==='log'?'active':''}" data-action="tab" data-tab="log">매매 기록</div>
-              <div class="tab ${state.tab==='settings'?'active':''}" data-action="tab" data-tab="settings">시스템 설정</div>
+              <div class="tab ${state.tab==='log'?'active':''}" data-action="tab" data-tab="log">기록</div>
               ${state.currentJournal!=='journal2' ? `<div class="tab ${state.tab==='goal'?'active':''}" data-action="tab" data-tab="goal">1억 목표</div>` : ''}
+              <div class="tab ${state.tab==='settings'?'active':''}" data-action="tab" data-tab="settings">시스템 설정</div>
             </div>
           </div>
         </div>
@@ -1360,6 +1362,7 @@
   }
 
   function renderLogTab(){
+    const formOpen = state.showForm || state.editingId!=null;
     const total = state.trades.length;
     const openAmount = state.trades.reduce((s,t)=> s + tradeRemainingAmount(t), 0);
     // 누적 손익: 시작 자본금을 정한 시점(2026-11-22 21:11) 이후 청산된 매매만 (그 전 손익은 이미 자본금에 들어가 있음)
@@ -1395,8 +1398,10 @@
     ].sort((a,b)=> b.id - a.id);
 
     return `
-      <div class="log-layout" data-action="swipe-area">
-        <div class="log-col-left ${state.mobileView==='form'?'mobile-active':''}">${renderTradeForm()}</div>
+      <div class="log-layout ${formOpen?'':'single'}" data-action="swipe-area">
+        ${formOpen ? `<div class="log-col-left ${state.mobileView==='form'?'mobile-active':''}">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px;"><button class="ghost" style="padding:4px 12px;font-size:12px;" data-action="close-trade-form">닫기</button></div>
+          ${renderTradeForm()}</div>` : ''}
         <div class="log-col-right ${state.mobileView==='history'?'mobile-active':''}">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding:10px 14px;background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;">
             <span style="font-size:12px;color:var(--hdim);">시작 자본금${baseLabel?`<div style="font-size:10.5px;margin-top:2px;">기준일 ${baseLabel}</div>`:''}</span>
@@ -1472,9 +1477,12 @@
           ` : ''}
 
           <div class="history-panel">
-            <div class="section-title">기록 히스토리 (총 ${total}건 · 출금 ${state.withdrawals.length}건)</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div class="section-title">기록 히스토리 (총 ${total}건 · 출금 ${state.withdrawals.length}건)</div>
+              <button class="primary" style="padding:5px 12px;font-size:12px;white-space:nowrap;" data-action="open-trade-form">${formOpen?'입력 중':'+ 매매 기록'}</button>
+            </div>
             ${historyItems.length===0
-              ? `<div class="empty">아직 기록이 없어요. 왼쪽에서 첫 매매를 기록해보세요.</div>`
+              ? `<div class="empty">아직 기록이 없어요. + 매매 기록을 눌러 첫 매매를 기록해보세요.</div>`
               : renderHistoryByDate(historyItems)}
           </div>
         </div>
@@ -1908,6 +1916,12 @@
       el.addEventListener('input', ()=>{ formChecklistNotes[el.dataset.cat] = el.value; });
     });
 
+    // 매매 기록 입력칸 열기/닫기 (기본은 숨김, 기록 히스토리의 + 버튼으로 엶)
+    const openFormBtn = document.querySelector('[data-action="open-trade-form"]');
+    if(openFormBtn) openFormBtn.addEventListener('click', ()=>{ state.showForm = true; state.mobileView = 'form'; render(); window.scrollTo({top:0,behavior:'smooth'}); });
+    const closeFormBtn = document.querySelector('[data-action="close-trade-form"]');
+    if(closeFormBtn) closeFormBtn.addEventListener('click', ()=>{ state.showForm = false; state.editingId = null; state.mobileView = 'history'; render(); });
+
     // cancel edit
     const cancelEditBtn = document.querySelector('[data-action="cancel-edit"]');
     if(cancelEditBtn) cancelEditBtn.addEventListener('click', ()=>{
@@ -1984,6 +1998,7 @@
       state.market = 'domestic';
       state.editingFeeRate = false;
       formChecklist = {}; formChecklistNotes = {};
+      state.showForm = false; state.mobileView = 'history';
       render();
     });
 
@@ -2085,6 +2100,7 @@
       el.addEventListener('click', (e)=>{
         e.stopPropagation();
         state.editingId = Number(el.dataset.id);
+        state.mobileView = 'form';
         const t = state.trades.find(t=>t.id===state.editingId);
         state.formPhotos = (t && t.photos) ? t.photos.slice() : [];
         state.amountInputMode = (t && t.amountUsdt) ? 'usdt' : 'krw';
