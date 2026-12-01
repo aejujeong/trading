@@ -690,7 +690,9 @@
       storageGet('usdtRate', 1380),
       storageGet('feeRates', {...DEFAULT_FEE_RATES}),
       storageGet('capitalUsdt', null),
-    ]).then(r=>{ state.capitalUsdt = r[8]; return r; });
+      storageGet('okxBalance', null),
+      storageGet('okxTransfers', null),
+    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; return r; });
     state.settings = settings;
     let settingsChanged = false;
     CATS.forEach(c=>{
@@ -1230,7 +1232,12 @@
     const totalPnl = state.trades.reduce((s,t)=> s + tradeRealizedPnl(t), 0);
     const totalReturnPct = state.capital ? (totalPnl/state.capital*100) : 0;
     const totalWithdrawn = state.withdrawals.reduce((s,w)=> s + (toNum(w.amount)||0), 0);
-    const equity = state.capital + totalPnl - totalWithdrawn;
+    // OKX 실제 총잔고가 있으면(연동 기능이 5분마다 저장) 그 값을 현재 총금액으로 씀 — 입출금을 따로 안 적어도 OKX와 같게
+    const okxBal = (state.currentJournal!=='journal2' && state.okxBalance && toNum(state.okxBalance.totalEq)>0) ? state.okxBalance : null;
+    const equity = okxBal ? toNum(okxBal.totalEq) * toNum(state.usdtRate) : (state.capital + totalPnl - totalWithdrawn);
+    const okxBalAt = okxBal ? new Date(okxBal.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+    const okxTr = (state.currentJournal!=='journal2' && state.okxTransfers) ? state.okxTransfers : null;
+    const okxTrSince = okxTr && okxTr.since ? new Date(okxTr.since).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}) : '';
     const cashBalance = equity - openAmount;
 
     const historyItems = [
@@ -1251,7 +1258,8 @@
             <span style="font-size:12px;color:var(--hdim);">현재 총금액</span>
             <span style="text-align:right;">
               <span style="font-weight:800;font-size:18px;color:var(--htext);">${fmtNum(equity)}원</span>
-              ${state.capitalUsdtShown && toNum(state.usdtRate)>0 ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">≈ ${fmtUsdt(equity/toNum(state.usdtRate))} USDT</div>` : ''}
+              ${(okxBal || state.capitalUsdtShown) && toNum(state.usdtRate)>0 ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">≈ ${fmtUsdt(equity/toNum(state.usdtRate))} USDT${okxBal ? ` · OKX 실제 잔고 (${okxBalAt} 기준)` : ''}</div>` : ''}
+              ${okxTr ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">${okxTrSince} 이후 입금 ${fmtUsdt(okxTr.inUsdt)} · 출금 ${fmtUsdt(okxTr.outUsdt)} USDT (OKX 자동)</div>` : ''}
             </span>
           </div>
 
