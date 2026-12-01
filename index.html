@@ -1258,10 +1258,21 @@
             <span style="font-size:12px;color:var(--hdim);">현재 총금액</span>
             <span style="text-align:right;">
               <span style="font-weight:800;font-size:18px;color:var(--htext);">${fmtNum(equity)}원</span>
-              ${(okxBal || state.capitalUsdtShown) && toNum(state.usdtRate)>0 ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">≈ ${fmtUsdt(equity/toNum(state.usdtRate))} USDT${okxBal ? ` · OKX 실제 잔고 (${okxBalAt} 기준)` : ''}</div>` : ''}
-              ${okxTr ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">${okxTrSince} 이후 입금 ${fmtUsdt(okxTr.inUsdt)} · 출금 ${fmtUsdt(okxTr.outUsdt)} USDT (OKX 자동)</div>` : ''}
+              ${(okxBal || state.capitalUsdtShown) && toNum(state.usdtRate)>0 ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">≈ ${fmtUsdt(equity/toNum(state.usdtRate))} USDT${okxBal ? ` · ${okxBalAt}` : ''}</div>` : ''}
             </span>
           </div>
+          ${okxTr ? `
+          <div style="display:flex;gap:8px;margin-bottom:14px;">
+            <div style="flex:1;padding:10px 14px;background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;">
+              <div style="font-size:12px;color:var(--hdim);">입금</div>
+              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtUsdt(okxTr.inUsdt)} USDT</div>
+            </div>
+            <div style="flex:1;padding:10px 14px;background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;">
+              <div style="font-size:12px;color:var(--hdim);">출금</div>
+              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtUsdt(okxTr.outUsdt)} USDT</div>
+            </div>
+          </div>
+          <div style="font-size:10.5px;color:var(--hdim);margin:-8px 0 14px;text-align:right;">${okxTrSince} 이후 · OKX 자동</div>` : ''}
 
           <div class="stats-row">
             <div class="stat"><div class="k">잔액 (투자 가능)</div><div class="v">${fmtNum(cashBalance)}</div></div>
