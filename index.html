@@ -1429,11 +1429,11 @@
           <div style="display:flex;gap:8px;margin-bottom:14px;">
             <div style="flex:1;padding:10px 14px;background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;">
               <div style="font-size:12px;color:var(--hdim);">입금 <span style="font-size:10px;">(기준일 이후)</span></div>
-              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtUsdt(trIn)} USDT</div>
+              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtNum(trIn*toNum(state.usdtRate))}원 <span style="font-size:11px;color:var(--hdim);font-weight:600;">(${fmtUsdt(trIn)} USDT)</span></div>
             </div>
             <div style="flex:1;padding:10px 14px;background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;">
               <div style="font-size:12px;color:var(--hdim);">출금 <span style="font-size:10px;">(기준일 이후)</span></div>
-              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtUsdt(trOut)} USDT</div>
+              <div style="font-weight:700;color:var(--htext);margin-top:2px;">${fmtNum(trOut*toNum(state.usdtRate))}원 <span style="font-size:11px;color:var(--hdim);font-weight:600;">(${fmtUsdt(trOut)} USDT)</span></div>
             </div>
           </div>
           ` : ''}
