@@ -1279,7 +1279,7 @@
     const okxBalAt = okxBal ? new Date(okxBal.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
     const okxTr = (state.currentJournal!=='journal2' && state.okxTransfers) ? state.okxTransfers : null;
     // 기준일 하나로 통일: 시작 자본금을 정한 시점 — 입금·출금·누적 손익 모두 이 시점 이후만
-    const baseLabel = pnlSince ? new Date(pnlSince).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+    const baseLabel = pnlSince ? (d=>String(d.getFullYear()).slice(2)+'.'+(d.getMonth()+1)+'.'+d.getDate())(new Date(pnlSince)) : '';
     const trSince = okxTr ? (okxTr.items||[]).filter(m=> m.ts >= pnlSince) : [];
     const trIn = trSince.filter(m=>m.amt>0).reduce((s,m)=>s+m.amt,0);
     const trOut = -trSince.filter(m=>m.amt<0).reduce((s,m)=>s+m.amt,0);
@@ -1326,7 +1326,6 @@
             <div class="stat"><div class="k">투자중 금액</div><div class="v">${fmtNum(openAmount)}</div>${liveTotal!=null ? `<div style="font-size:11px;font-weight:700;margin-top:3px;" class="${liveTotal>0?'pos':liveTotal<0?'neg':''}"><span class="live-dot"></span>보유 평가손익 ${liveTotal>0?'+':''}${fmtNum(liveTotal)}원 · ${hhmm(state.okxOpenPnl.at)}</div>` : ''}</div>
             <div class="stat" style="cursor:pointer;" data-action="toggle-pnl-breakdown">
               <div class="k">누적 손익 · 수익률 ${state.showPnlBreakdown?'▲':'▼'}</div>
-              ${pnlSince ? `<div style="font-size:10px;color:var(--hdim);margin-top:1px;">기준일 이후 · ${balPnl!=null?'잔고+출금−입금−자본금':'청산분'}</div>` : ''}
               <div class="v ${totalPnl>0?'pos':totalPnl<0?'neg':''}">${totalPnl>0?'+':''}${fmtNum(totalPnl)} <span style="font-size:13px;">(${totalReturnPct>0?'+':''}${totalReturnPct.toFixed(2)}%)</span></div>
             </div>
             <div class="stat">
