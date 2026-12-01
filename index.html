@@ -209,6 +209,8 @@
   .chip-del:hover{color:var(--short) !important;}
   .ticker-option:hover{background:var(--panel);}
   .pos{color:var(--hlong);} .neg{color:var(--hshort);} .neu{color:var(--hdim);}
+  .live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#3ccf7a;margin-right:4px;vertical-align:middle;animation:livePulse 1.6s ease-in-out infinite;}
+  @keyframes livePulse{0%,100%{opacity:1}50%{opacity:.25}}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -678,6 +680,28 @@
     render();
   }
 
+  // OKX 실시간 값(보유 포지션 평가손익·잔고·입출금)을 1분마다 다시 읽어 화면만 갱신 (연동 기능도 1분마다 OKX에서 받아옴)
+  let livePollStarted = false;
+  function startLivePoll(){
+    if(livePollStarted) return; livePollStarted = true;
+    setInterval(async ()=>{
+      if(state.currentJournal==='journal2' || document.hidden) return;
+      try{
+        const [p, b, tr] = await Promise.all([storageGet('okxOpenPnl', null), storageGet('okxBalance', null), storageGet('okxTransfers', null)]);
+        state.okxOpenPnl = p; state.okxBalance = b; state.okxTransfers = tr;
+        const busy = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+        if(!busy) render();
+      }catch(e){}
+    }, 60000);
+  }
+  function livePnlFor(t){
+    const p = state.okxOpenPnl;
+    if(!p || !t.okxKey || state.currentJournal==='journal2') return null;
+    const it = (p.items||[]).find(x=>x.key===t.okxKey);
+    return it ? Object.assign({at:p.at}, it) : null;
+  }
+  const hhmm = iso => new Date(iso).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+
   async function loadJournalData(){
     const defaultCapital = state.currentJournal==='journal2' ? 10000000 : 1000000;
     const [settings, trades, customTickers, capital, withdrawals, pctSettings, usdtRate, feeRates] = await Promise.all([
@@ -693,7 +717,9 @@
       storageGet('okxBalance', null),
       storageGet('okxTransfers', null),
       storageGet('capitalSince', null),
-    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; state.capitalSince = r[11]; return r; });
+      storageGet('okxOpenPnl', null),
+    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; state.capitalSince = r[11]; state.okxOpenPnl = r[12]; return r; });
+    startLivePoll();
     state.settings = settings;
     let settingsChanged = false;
     CATS.forEach(c=>{
@@ -1099,7 +1125,11 @@
     const realizedPnl = tradeRealizedPnl(t);
     const finalReturn = tradeFinalReturnPct(t);
 
-    const headerRight = sells.length===0
+    const live = sells.length===0 ? livePnlFor(t) : null;
+    const liveKrw = live ? live.upl * toNum(state.usdtRate) : 0;
+    const headerRight = live
+      ? `<span class="trade-pnl ${liveKrw>0?'pos':liveKrw<0?'neg':'neu'}">${liveKrw>0?'+':''}${fmtNum(liveKrw)}원 <span style="font-size:11px;margin-left:2px;opacity:.85;">(${live.uplRatio>0?'+':''}${live.uplRatio.toFixed(2)}%)</span> <span style="font-size:10px;color:var(--hdim2);font-weight:600;margin-left:4px;"><span class="live-dot"></span>보유 중 · ${hhmm(live.at)}</span></span>`
+      : sells.length===0
       ? `<span class="trade-pnl neu">${t.amount?fmtNum(toNum(t.amount))+'원':''} <span style="font-size:10px;color:var(--hdim2);font-weight:600;margin-left:4px;">보유 중</span></span>`
       : fullyClosed
         ? `<span class="trade-pnl ${realizedPnl>0?'pos':realizedPnl<0?'neg':'neu'}">${realizedPnl>0?'+':''}${fmtNum(realizedPnl)}원${finalReturn!=null?` <span style="font-size:11px;margin-left:4px;opacity:.8;">(${finalReturn>0?'+':''}${finalReturn.toFixed(2)}%)</span>`:''}</span>`
@@ -1243,6 +1273,8 @@
     const okxTr = (state.currentJournal!=='journal2' && state.okxTransfers) ? state.okxTransfers : null;
     const okxTrSince = okxTr && okxTr.since ? new Date(okxTr.since).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}) : '';
     const cashBalance = equity - openAmount;
+    const liveItems = (state.currentJournal!=='journal2' && state.okxOpenPnl && state.okxOpenPnl.items) ? state.okxOpenPnl.items : [];
+    const liveTotal = liveItems.length ? liveItems.reduce((s,x)=> s + x.upl, 0) * toNum(state.usdtRate) : null;
 
     const historyItems = [
       ...state.trades.map(t=>({type:'trade', id:t.id, data:t})),
@@ -1280,7 +1312,7 @@
 
           <div class="stats-row">
             <div class="stat"><div class="k">잔액 (투자 가능)</div><div class="v">${fmtNum(cashBalance)}</div></div>
-            <div class="stat"><div class="k">투자중 금액</div><div class="v">${fmtNum(openAmount)}</div></div>
+            <div class="stat"><div class="k">투자중 금액</div><div class="v">${fmtNum(openAmount)}</div>${liveTotal!=null ? `<div style="font-size:11px;font-weight:700;margin-top:3px;" class="${liveTotal>0?'pos':liveTotal<0?'neg':''}"><span class="live-dot"></span>평가 ${liveTotal>0?'+':''}${fmtNum(liveTotal)}원 · ${hhmm(state.okxOpenPnl.at)}</div>` : ''}</div>
             <div class="stat" style="cursor:pointer;" data-action="toggle-pnl-breakdown">
               <div class="k">누적 손익 · 수익률 ${state.showPnlBreakdown?'▲':'▼'}</div>
               ${pnlSince ? `<div style="font-size:10px;color:var(--hdim);margin-top:1px;">${new Date(pnlSince).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})} 이후 청산분</div>` : ''}
