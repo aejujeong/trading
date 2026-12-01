@@ -1194,9 +1194,19 @@
         ${open ? `
         <div class="trade-detail" data-stop-propagation="1">
           ${CATS.filter(c=> t.checklistNotes && t.checklistNotes[c.key]).map(c=>`<div class="q">${c.label}</div><div class="a">${esc(t.checklistNotes[c.key])}</div>`).join('')}
-          ${t.why?`<div class="q">왜 들어갔나</div><div class="a">${esc(t.why)}</div>`:''}
-          ${t.ruleKept?`<div class="q">규칙을 지켰나</div><div class="a">${esc(t.ruleKept)}</div>`:''}
-          ${t.mistake?`<div class="q">반복 실수</div><div class="a">${esc(t.mistake)}</div>`:''}
+          ${(()=>{
+            const autoWhy = String(t.why||'').startsWith('[OKX 자동 기록]');
+            const summary = t.okxSummary || (autoWhy ? t.why : '');
+            const myWhy = autoWhy ? '' : (t.why||'');
+            const ta = (id,val,ph)=>`<textarea id="${id}-${t.id}" style="width:100%;min-height:40px;margin-top:4px;font-family:var(--sans);font-size:13px;background:var(--hbg2);border:1px solid var(--hborder);border-radius:6px;color:var(--htext);padding:7px 9px;" placeholder="${ph}">${esc(val)}</textarea>`;
+            return `
+            ${summary?`<div style="font-size:11.5px;color:var(--hdim);margin-bottom:8px;">${esc(summary)}</div>`:''}
+            <div style="font-size:12.5px;font-weight:700;color:var(--htext);margin:4px 0 2px;">매매 기록</div>
+            <div class="q">왜 들어갔나</div>${ta('j-why', myWhy, '진입 이유...')}
+            <div class="q">규칙을 지켰나</div>${ta('j-rule', t.ruleKept||'', '지킨 점 / 못 지킨 점...')}
+            <div class="q">반복 실수</div>${ta('j-mistake', t.mistake||'', '패턴을 적어두세요...')}
+            <div style="display:flex;justify-content:flex-end;margin-top:6px;"><button class="primary" style="padding:5px 14px;font-size:12px;" data-action="save-journal" data-id="${t.id}">기록 저장</button></div>`;
+          })()}
           ${t.photos && t.photos.length>0 ? `
           <div class="q">첨부 사진</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
@@ -1489,10 +1499,9 @@
           <div class="history-panel">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div class="section-title">기록 히스토리 (총 ${total}건 · 출금 ${state.withdrawals.length}건)</div>
-              <button class="primary" style="padding:5px 12px;font-size:12px;white-space:nowrap;" data-action="open-trade-form">${formOpen?'입력 중':'+ 매매 기록'}</button>
             </div>
             ${historyItems.length===0
-              ? `<div class="empty">아직 기록이 없어요. + 매매 기록을 눌러 첫 매매를 기록해보세요.</div>`
+              ? `<div class="empty">아직 기록이 없어요. OKX 매매가 생기면 자동으로 들어와요.</div>`
               : renderHistoryByDate(historyItems)}
           </div>
         </div>
@@ -1924,6 +1933,22 @@
     });
     document.querySelectorAll('[data-checklist-note]').forEach(el=>{
       el.addEventListener('input', ()=>{ formChecklistNotes[el.dataset.cat] = el.value; });
+    });
+
+    // 각 매매 안에서 매매 기록(왜 들어갔나·규칙·실수) 저장
+    document.querySelectorAll('[data-action="save-journal"]').forEach(el=>{
+      el.addEventListener('click', async (e)=>{
+        e.stopPropagation();
+        const id = Number(el.dataset.id);
+        const t = state.trades.find(x=>x.id===id); if(!t) return;
+        const v = k => (document.getElementById(k+'-'+id)||{}).value || '';
+        const why = v('j-why').trim(), rule = v('j-rule').trim(), mistake = v('j-mistake').trim();
+        if(String(t.why||'').startsWith('[OKX 자동 기록]') && !t.okxSummary) t.okxSummary = t.why;  // 자동 요약은 따로 보관
+        t.why = why || (t.okxSummary || '');
+        t.ruleKept = rule; t.mistake = mistake;
+        await storageSet('trades', state.trades.map(({_open,_closing,_sellFormOpen,_editingSellId, ...rest})=>rest));
+        el.textContent = '저장됨'; setTimeout(()=>render(), 700);
+      });
     });
 
     // 매매 기록 입력칸 열기/닫기 (기본은 숨김, 기록 히스토리의 + 버튼으로 엶)
