@@ -1358,7 +1358,7 @@
           <div class="goal-card"><div class="k">오늘 마감 목표 (${di}일차)</div><div class="v">${man(todayRow.total)}원</div><div class="s">${fmtUsdt(todayRow.total)} USDT</div></div>
           <div class="goal-card"><div class="k"><span class="live-dot"></span>실제 총자산</div><div class="v">${actual!=null?man(actual)+'원':'-'}</div><div class="s">${actual!=null?fmtUsdt(actual)+' USDT · 잔고+출금':''}</div></div>
           <div class="goal-card"><div class="k">목표 대비</div><div class="v ${gap>=0?'pos':'neg'}">${gap!=null?(gap>=0?'+':'')+man(gap)+'원':'-'}</div><div class="s">${gapPct!=null?(gapPct>=0?'+':'')+gapPct.toFixed(1)+'% · '+(gap>=0?'앞서는 중':'뒤처지는 중'):''}</div></div>
-          <div class="goal-card"><div class="k">오늘 벌어야 할 돈</div><div class="v">${man(todayRow.profit)}원</div><div class="s">투자금 기준 하루 ${(r*100).toFixed(2)}%</div></div>
+          <div class="goal-card"><div class="k">오늘 벌어야 할 돈</div><div class="v">${man(todayRow.profit)}원</div><div class="s">오늘 투자금 ${man(todayRow.invest)}원(${fmtUsdt(todayRow.invest)} USDT) × ${(r*100).toFixed(2)}%</div></div>
           <div class="goal-card"><div class="k">1억까지</div><div class="v">${days-di+1}일</div><div class="s">목표일 ${dateOf(days)}</div></div>
         </div>
         <div style="font-size:15px;font-weight:700;color:var(--page-text,var(--htext));margin:6px 0 2px;">월별 목표</div>
