@@ -718,7 +718,8 @@
       storageGet('okxTransfers', null),
       storageGet('capitalSince', null),
       storageGet('okxOpenPnl', null),
-    ]).then(r=>{ state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; state.capitalSince = r[11]; state.okxOpenPnl = r[12]; return r; });
+      storageGet('okxDailyEq', null),
+    ]).then(r=>{ state.okxDailyEq = r[13]; state.capitalUsdt = r[8]; state.okxBalance = r[9]; state.okxTransfers = r[10]; state.capitalSince = r[11]; state.okxOpenPnl = r[12]; return r; });
     startLivePoll();
     state.settings = settings;
     let settingsChanged = false;
@@ -850,10 +851,11 @@
             <div class="tabs">
               <div class="tab ${state.tab==='log'?'active':''}" data-action="tab" data-tab="log">매매 기록</div>
               <div class="tab ${state.tab==='settings'?'active':''}" data-action="tab" data-tab="settings">시스템 설정</div>
+              ${state.currentJournal!=='journal2' ? `<div class="tab ${state.tab==='goal'?'active':''}" data-action="tab" data-tab="goal">1억 목표</div>` : ''}
             </div>
           </div>
         </div>
-        ${state.tab==='settings' ? renderSettingsTab() : renderLogTab()}
+        ${state.tab==='settings' ? renderSettingsTab() : (state.tab==='goal' && state.currentJournal!=='journal2') ? renderGoalTab() : renderLogTab()}
       </div>
       ${state.viewingPhoto ? `
       <div data-action="close-photo-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;">
@@ -1257,6 +1259,106 @@
     `;
   }
 
+  // ---- 1억 목표 ----
+  // 규칙: 계좌의 절반만 투자, 계좌가 직전 기준의 2배가 되면 이익의 절반 출금, 출금액도 1억에 포함
+  const GOAL_START_DATE = '2026-12-01';   // 시작일 (KST)
+  const GOAL_START_USDT = 2149.44;        // 시작 잔고 (OKX, 2026-12-01)
+  const GOAL_KRW = 100000000;
+  function goalSim(r, n, start, rows){
+    let acc = start, cash = 0, base = start;
+    for(let d=1; d<=n; d++){
+      const invest = acc/2, profit = invest*r;
+      acc += profit;
+      let w = 0;
+      if(acc >= 2*base){ w = (acc-base)/2; cash += w; acc -= w; base = acc; }
+      if(rows) rows.push({d, invest, profit, acc, w, cash, total: acc+cash});
+    }
+    return acc + cash;
+  }
+  function goalSolve(n, start, target){
+    let lo=0, hi=1;
+    for(let i=0;i<80;i++){ const m=(lo+hi)/2; if(goalSim(m,n,start)<target) lo=m; else hi=m; }
+    return hi;
+  }
+  const kstDateStr = ms => new Date(ms + 9*3600e3).toISOString().slice(0,10);
+  const goalDayIndex = dateStr => Math.round((Date.parse(dateStr) - Date.parse(GOAL_START_DATE)) / 86400000) + 1;
+  function goalActualTotal(){
+    // 실제 총자산 = OKX 잔고 + 시작일 이후 출금 − 시작일 이후 입금 (입금은 번 돈이 아니므로 뺌)
+    if(!state.okxBalance || !(toNum(state.okxBalance.totalEq)>0)) return null;
+    const startMs = Date.parse(GOAL_START_DATE+'T00:00:00+09:00');
+    const moved = ((state.okxTransfers&&state.okxTransfers.items)||[]).filter(m=>m.ts>=startMs).reduce((s,m)=>s+m.amt,0);
+    return toNum(state.okxBalance.totalEq) - moved;
+  }
+  function renderGoalTab(){
+    const days = state.goalDays || 182;
+    const rate = toNum(state.usdtRate) || 1400;
+    const target = GOAL_KRW / rate;
+    const r = goalSolve(days, GOAL_START_USDT, target);
+    const rows = []; goalSim(r, days, GOAL_START_USDT, rows);
+    const today = kstDateStr(Date.now());
+    const di = Math.max(1, Math.min(days, goalDayIndex(today)));
+    const prevTotal = di>1 ? rows[di-2].total : GOAL_START_USDT;
+    const todayRow = rows[di-1];
+    const actual = goalActualTotal();
+    const gap = actual!=null ? actual - prevTotal : null;
+    const gapPct = actual!=null ? gap/prevTotal*100 : null;
+    const won = u => fmtNum(u*rate)+'원';
+    const man = u => { const v=u*rate; return v>=1e8 ? (v/1e8).toFixed(2).replace(/\.?0+$/,'')+'억' : (v/1e4>=100 ? Math.round(v/1e4).toLocaleString('ko-KR') : (v/1e4).toFixed(1))+'만'; };
+    const dateOf = d => { const x=new Date(Date.parse(GOAL_START_DATE)+(d-1)*86400000); return String(x.getUTCFullYear()).slice(2)+'.'+(x.getUTCMonth()+1)+'.'+x.getUTCDate(); };
+    const months = days>200 ? 12 : 6;
+    const daily = state.okxDailyEq || {};
+    const actualAt = d => { // 그날 마감 실제 총자산 (매일 저장된 기록)
+      const key = kstDateStr(Date.parse(GOAL_START_DATE)+(d-1)*86400000);
+      const v = daily[key]; return v && toNum(v.total)>0 ? toNum(v.total) : null;
+    };
+    let mrows = '', from = 0;
+    for(let m=1; m<=months; m++){
+      const to = Math.round(m*days/months);
+      const last = rows[to-1];
+      const gain = rows.slice(from,to).reduce((s,x)=>s+x.profit,0);
+      const passed = to < di;
+      const act = passed ? actualAt(to) : (to>=di && from<di ? actual : null);
+      const p = Math.min(1, last.total*rate/GOAL_KRW);
+      mrows += `<tr><td class="gl">${m}개월차</td><td>${dateOf(to)}</td><td>${man(last.total)}</td><td>${man(gain)}</td><td>${man(gain/(to-from))}</td><td>${act!=null?`<b class="${act>=last.total?'pos':'neg'}">${man(act)}</b>${(to>=di&&from<di)?' <span style="font-size:10px;color:var(--hdim);">(진행 중)</span>':''}`:'-'}</td><td><span class="gbar"><i style="width:${p*100}%"></i></span>${(p*100).toFixed(0)}%</td></tr>`;
+      from = to;
+    }
+    return `
+      <style>
+        .goal-wrap{max-width:900px;margin:0 auto;}
+        .goal-tabs{display:flex;gap:6px;margin-bottom:14px;}
+        .goal-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:16px;}
+        .goal-card{background:var(--hbg);border:1px solid var(--hborder);border-radius:8px;padding:10px 14px;}
+        .goal-card .k{font-size:12px;color:var(--hdim);} .goal-card .v{font-size:18px;font-weight:800;color:var(--htext);margin-top:3px;} .goal-card .s{font-size:11px;color:var(--hdim);margin-top:2px;}
+        .gtbl-wrap{overflow-x:auto;border:1.5px solid #617B55;border-radius:6px;}
+        .gtbl{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;background:var(--hbg);color:var(--htext);}
+        .gtbl th{background:#617B55;color:#fff;text-align:center;padding:8px 10px;border-right:1px solid #8aa07f;font-weight:700;}
+        .gtbl td{text-align:left;padding:7px 10px;border-top:1px solid #617B55;border-right:1px solid #617B55;}
+        .gtbl th:last-child,.gtbl td:last-child{border-right:none;}
+        .gbar{position:relative;display:inline-block;width:70px;height:7px;background:rgba(127,127,127,.25);border-radius:4px;vertical-align:middle;margin-right:6px;}
+        .gbar i{position:absolute;left:0;top:0;bottom:0;background:#617B55;border-radius:4px;}
+      </style>
+      <div class="goal-wrap">
+        <div class="goal-tabs tabs">
+          <div class="tab ${days===182?'active':''}" data-action="goal-days" data-days="182">6개월 안에 1억</div>
+          <div class="tab ${days===365?'active':''}" data-action="goal-days" data-days="365">1년 안에 1억</div>
+        </div>
+        <div style="font-size:12px;color:var(--hdim);margin:-4px 0 12px;">시작 ${dateOf(1)} · ${fmtUsdt(GOAL_START_USDT)} USDT · 계좌 절반 투자 · 2배마다 이익 절반 출금(출금액 포함)</div>
+        <div class="goal-cards">
+          <div class="goal-card"><div class="k">오늘 목표 (${di}일차 시작)</div><div class="v">${man(prevTotal)}원</div><div class="s">${fmtUsdt(prevTotal)} USDT</div></div>
+          <div class="goal-card"><div class="k"><span class="live-dot"></span>실제 총자산</div><div class="v">${actual!=null?man(actual)+'원':'-'}</div><div class="s">${actual!=null?fmtUsdt(actual)+' USDT · 잔고+출금':''}</div></div>
+          <div class="goal-card"><div class="k">목표 대비</div><div class="v ${gap>=0?'pos':'neg'}">${gap!=null?(gap>=0?'+':'')+man(gap)+'원':'-'}</div><div class="s">${gapPct!=null?(gapPct>=0?'+':'')+gapPct.toFixed(1)+'% · '+(gap>=0?'앞서는 중':'뒤처지는 중'):''}</div></div>
+          <div class="goal-card"><div class="k">오늘 벌어야 할 돈</div><div class="v">${man(todayRow.profit)}원</div><div class="s">투자금 기준 하루 ${(r*100).toFixed(2)}%</div></div>
+          <div class="goal-card"><div class="k">1억까지</div><div class="v">${days-di+1}일</div><div class="s">목표일 ${dateOf(days)}</div></div>
+        </div>
+        <div style="font-size:15px;font-weight:700;color:var(--page-text,var(--htext));margin:6px 0 8px;">월별 목표</div>
+        <div class="gtbl-wrap"><table class="gtbl">
+          <tr><th>월</th><th>월말</th><th>목표 총자산</th><th>그 달 수익</th><th>하루 평균</th><th>실제</th><th>1억 대비</th></tr>
+          ${mrows}
+        </table></div>
+        <div style="font-size:11.5px;color:var(--hdim);margin-top:10px;line-height:1.6;">손실 없이 매일 같은 수익률을 낸다는 가정의 목표표입니다. 환율은 현재 ${fmtNum(rate)}원으로 계산하고, 실제 총자산은 1분마다 OKX에서 갱신됩니다.</div>
+      </div>`;
+  }
+
   function renderLogTab(){
     const total = state.trades.length;
     const openAmount = state.trades.reduce((s,t)=> s + tradeRemainingAmount(t), 0);
@@ -1389,6 +1491,9 @@
     });
     if(!state.currentPerson) return;
 
+    document.querySelectorAll('[data-action="goal-days"]').forEach(el=>{
+      el.addEventListener('click', ()=>{ state.goalDays = +el.dataset.days; render(); });
+    });
     document.querySelectorAll('[data-action="tab"]').forEach(el=>{
       el.addEventListener('click', ()=>{ state.tab = el.dataset.tab; render(); });
     });
