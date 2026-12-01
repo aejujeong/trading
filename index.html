@@ -1263,7 +1263,14 @@
     // 누적 손익: 시작 자본금을 정한 시점(2026-11-22 21:11) 이후 청산된 매매만 (그 전 손익은 이미 자본금에 들어가 있음)
     const pnlSince = state.currentJournal!=='journal2' ? (toNum(state.capitalSince) || Date.parse('2026-11-22T12:11:07Z')) : 0;
     const closedAt = t => Math.max(0, ...(t.sells||[]).map(x=>toNum(x.id)||0));
-    const totalPnl = state.trades.filter(t=> !pnlSince || closedAt(t) >= pnlSince).reduce((s,t)=> s + tradeRealizedPnl(t), 0);
+    const realizedSince = state.trades.filter(t=> !pnlSince || closedAt(t) >= pnlSince).reduce((s,t)=> s + tradeRealizedPnl(t), 0);
+    // 잔고 기준 누적 손익 = OKX 실제 잔고 + 출금 − 입금 − 시작 자본금 (기준일 이후 입출금만). 기록이 틀려도 실제 돈과 맞음
+    const balPnl = (()=>{
+      if(state.currentJournal==='journal2' || !state.okxBalance || !(toNum(state.okxBalance.totalEq)>0) || !state.okxTransfers || !(toNum(state.capitalUsdt)>0)) return null;
+      const moved = (state.okxTransfers.items||[]).filter(m=> m.ts >= pnlSince).reduce((s,m)=> s + m.amt, 0); // 입금 +, 출금 −
+      return (toNum(state.okxBalance.totalEq) - moved - toNum(state.capitalUsdt)) * toNum(state.usdtRate);
+    })();
+    const totalPnl = balPnl!=null ? balPnl : realizedSince;
     const totalReturnPct = state.capital ? (totalPnl/state.capital*100) : 0;
     const totalWithdrawn = state.withdrawals.reduce((s,w)=> s + (toNum(w.amount)||0), 0);
     // OKX 실제 총잔고가 있으면(연동 기능이 5분마다 저장) 그 값을 현재 총금액으로 씀 — 입출금을 따로 안 적어도 OKX와 같게
@@ -1315,7 +1322,7 @@
             <div class="stat"><div class="k">투자중 금액</div><div class="v">${fmtNum(openAmount)}</div>${liveTotal!=null ? `<div style="font-size:11px;font-weight:700;margin-top:3px;" class="${liveTotal>0?'pos':liveTotal<0?'neg':''}"><span class="live-dot"></span>평가 ${liveTotal>0?'+':''}${fmtNum(liveTotal)}원 · ${hhmm(state.okxOpenPnl.at)}</div>` : ''}</div>
             <div class="stat" style="cursor:pointer;" data-action="toggle-pnl-breakdown">
               <div class="k">누적 손익 · 수익률 ${state.showPnlBreakdown?'▲':'▼'}</div>
-              ${pnlSince ? `<div style="font-size:10px;color:var(--hdim);margin-top:1px;">${new Date(pnlSince).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})} 이후 청산분</div>` : ''}
+              ${pnlSince ? `<div style="font-size:10px;color:var(--hdim);margin-top:1px;">${new Date(pnlSince).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})} 이후 · ${balPnl!=null?'잔고 기준(보유 포함)':'청산분'}</div>` : ''}
               <div class="v ${totalPnl>0?'pos':totalPnl<0?'neg':''}">${totalPnl>0?'+':''}${fmtNum(totalPnl)} <span style="font-size:13px;">(${totalReturnPct>0?'+':''}${totalReturnPct.toFixed(2)}%)</span></div>
             </div>
             <div class="stat">
