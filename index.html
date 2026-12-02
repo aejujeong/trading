@@ -1129,7 +1129,7 @@
     const realizedPnl = tradeRealizedPnl(t);
     const finalReturn = tradeFinalReturnPct(t);
 
-    const live = sells.length===0 ? livePnlFor(t) : null;
+    const live = livePnlFor(t);   // OKX에 아직 열려 있는 포지션이면(일부 청산된 것 포함) 실시간 손익 표시
     const liveKrw = live ? live.upl * toNum(state.usdtRate) : 0;
     const headerRight = live
       ? `<span class="trade-pnl ${liveKrw>0?'pos':liveKrw<0?'neg':'neu'}">${liveKrw>0?'+':''}${fmtNum(liveKrw)}원 <span style="font-size:11px;margin-left:2px;opacity:.85;">(${live.uplRatio>0?'+':''}${live.uplRatio.toFixed(2)}%)</span> <span style="font-size:10px;color:var(--hdim2);font-weight:600;margin-left:4px;"><span class="live-dot"></span>보유 중 · ${hhmm(live.at)}</span></span>`
@@ -1384,7 +1384,16 @@
   function renderLogTab(){
     const formOpen = state.showForm || state.editingId!=null;
     const total = state.trades.length;
-    const openAmount = state.trades.reduce((s,t)=> s + tradeRemainingAmount(t), 0);
+    // 투자중 금액: OKX 실시간 보유 포지션이 있으면 그 증거금 합계(일부 청산 후 남은 물량 포함), 없으면 기록 기준
+    const liveOpen = (state.currentJournal!=='journal2' && state.okxOpenPnl && (state.okxOpenPnl.items||[]).length) ? state.okxOpenPnl.items : null;
+    const marginOf = it => {
+      if(toNum(it.margin)>0) return toNum(it.margin);
+      if(toNum(it.uplRatio)!==0) return Math.abs(toNum(it.upl) / (toNum(it.uplRatio)/100));
+      const t = state.trades.find(x=>x.okxKey===it.key); return t ? toNum(t.amountUsdt) : 0;
+    };
+    const openAmount = liveOpen
+      ? liveOpen.reduce((s,it)=> s + marginOf(it), 0) * toNum(state.usdtRate)
+      : state.trades.reduce((s,t)=> s + tradeRemainingAmount(t), 0);
     // 누적 손익: 시작 자본금을 정한 시점(2026-11-22 21:11) 이후 청산된 매매만 (그 전 손익은 이미 자본금에 들어가 있음)
     const pnlSince = state.currentJournal!=='journal2' ? (toNum(state.capitalSince) || Date.parse('2026-11-22T12:11:07Z')) : 0;
     const closedAt = t => Math.max(0, ...(t.sells||[]).map(x=>toNum(x.id)||0));
