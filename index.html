@@ -485,7 +485,12 @@
     return toNowKrw(t, sellRealizedAmountAtEntry(t, sell));
   }
   function sellRealizedAmountAtEntry(t, sell){
-    // OKX 자동 기록: 거래소가 준 실제 실현손익(수수료·펀딩 포함)을 그대로 씀
+    // OKX 자동 기록: 매도마다 거래소 체결 손익이 있으면 그대로 씀 (합치면 거래소 실현손익과 같음, 수수료·펀딩 포함)
+    if(sell.pnlUsdt!==undefined && sell.pnlUsdt!==null && !isNaN(toNum(sell.pnlUsdt))){
+      const r = tradeUsdtRate(t) || toNum(state.usdtRate);
+      return toNum(sell.pnlUsdt) * r;
+    }
+    // 예전 OKX 기록: 거래소가 준 실제 실현손익(수수료·펀딩 포함)을 비율대로 나눔
     if(t.realizedKrw!==undefined && t.realizedKrw!==null && !isNaN(toNum(t.realizedKrw))) return toNum(t.realizedKrw) * (toNum(sell.pct)||0) / 100;
     const portion = (toNum(t.amount)||0) * (toNum(sell.pct)||0) / 100;
     const rawPnl = portion * sellLeveragedPct(t, sell);
@@ -1165,6 +1170,21 @@
       <button class="primary" style="margin-top:10px;width:100%;" data-action="toggle-sell-form" data-id="${t.id}">매도 기록하기</button>
     ` : '');
 
+    // OKX 자동 기록: 진입(첫 매수 + 추가 매수) 내역
+    const buys = Array.isArray(t.buys) ? t.buys : [];
+    const nAdd = Math.max(0, buys.length - 1);
+    const buyListHtml = buys.length>1 ? `
+      <details style="margin-top:10px;" ${buys.length<=4?'open':''}>
+        <summary style="font-size:12px;color:var(--hdim);cursor:pointer;">진입 내역 · 첫 매수 + 추가 매수 ${nAdd}번 (평균 진입가 ${esc(t.entry)})</summary>
+        <div style="margin-top:6px;">
+        ${buys.map((b,i)=>`
+          <div class="ref-hint" style="border-left-color:var(--hdim2);margin-bottom:4px;">
+            ${i===0?'첫 매수':`${i}차 추가 매수`} · ${esc(String(b.date||'').slice(5))} ${esc(b.time||'')} · 가격 ${esc(b.price)} · ${esc(b.qty)}개${b.usdt!=null?` · 증거금 ${fmtUsdt(b.usdt)} USDT`:''}
+          </div>`).join('')}
+        </div>
+      </details>
+    ` : '';
+
     const sellListHtml = sells.length>0 ? `
       <div style="margin-top:10px;">
         ${sells.map((s,i)=>{
@@ -1174,7 +1194,7 @@
           const lev = sellLeverage(s);
           return `
           <div class="ref-hint" style="border-left-color:${amt>=0?'var(--hlong)':'var(--hshort)'};display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-            <span>${i+1}차 매도 · 가격 ${esc(s.price)} · 비율 ${s.pct}%${lev!==1?` · ${lev}배`:''} · 손익 <b class="${amt>0?'pos':amt<0?'neg':'neu'}">${amt>0?'+':''}${fmtNum(amt)}원 (${pct>0?'+':''}${pct.toFixed(2)}%)</b></span>
+            <span>${i+1}차 매도${s.time?` · ${esc(String(s.date||'').slice(5))} ${esc(s.time)}`:''} · 가격 ${esc(s.price)} · 비율 ${s.pct}%${lev!==1?` · ${lev}배`:''} · 손익 <b class="${amt>0?'pos':amt<0?'neg':'neu'}">${amt>0?'+':''}${fmtNum(amt)}원 (${pct>0?'+':''}${pct.toFixed(2)}%)</b></span>
             <span style="display:flex;gap:8px;flex-shrink:0;">
               <button class="del-btn" style="margin-top:0;color:var(--hdim)" data-action="edit-sell" data-id="${t.id}" data-sell-id="${s.id}">수정</button>
               <button class="del-btn" style="margin-top:0;" data-action="delete-sell" data-id="${t.id}" data-sell-id="${s.id}">삭제</button>
@@ -1190,7 +1210,7 @@
           <span class="trade-name">${esc(t.ticker)}<span class="dir-badge ${t.dir}">${t.dir==='long'?'롱':'숏'}</span><a href="${tvUrl(t.ticker)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;font-size:12px;opacity:.85;" title="TradingView에서 보기">📈</a></span>
           ${headerRight}
         </div>
-        <div class="trade-date">${t.date} · 진입 ${esc(t.entry)}${t.amount?` · 투자금액 ${fmtNum(toNum(t.amount))}원${t.amountUsdt?` (${fmtUsdt(t.amountUsdt)} USDT)`:''}`:''}</div>
+        <div class="trade-date">${t.date} · 진입 ${esc(t.entry)}${nAdd>0?` · 추가 매수 ${nAdd}번`:''}${sells.length>1?` · ${sells.length}번 나눠 매도`:''}${t.amount?` · 투자금액 ${fmtNum(toNum(t.amount))}원${t.amountUsdt?` (${fmtUsdt(t.amountUsdt)} USDT)`:''}`:''}</div>
         ${open ? `
         <div class="trade-detail" data-stop-propagation="1">
           ${CATS.filter(c=> t.checklistNotes && t.checklistNotes[c.key]).map(c=>`<div class="q">${c.label}</div><div class="a">${esc(t.checklistNotes[c.key])}</div>`).join('')}
@@ -1212,6 +1232,7 @@
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
             ${t.photos.map(p=>`<img src="${p}" data-action="view-photo" data-photo="${p}" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--hborder);cursor:zoom-in;"/>`).join('')}
           </div>` : ''}
+          ${buyListHtml}
           ${sellListHtml}
           ${sellFormHtml}
           <div style="display:flex;gap:14px;margin-top:10px;">
@@ -1442,6 +1463,7 @@
             <span style="text-align:right;">
               <span style="font-weight:800;font-size:18px;color:var(--htext);">${fmtNum(equity)}원</span>
               ${(okxBal || state.capitalUsdtShown) && toNum(state.usdtRate)>0 ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">≈ ${fmtUsdt(equity/toNum(state.usdtRate))} USDT${okxBal ? ` · ${okxBalAt}` : ''}</div>` : ''}
+              ${okxBal && okxBal.fundingEq!=null ? `<div style="font-size:11px;color:var(--hdim);font-weight:600;margin-top:2px;">거래 ${fmtUsdt(okxBal.tradingEq)} · 펀딩 ${fmtUsdt(okxBal.fundingEq)} USDT</div>` : ''}
             </span>
           </div>
           ${okxTr ? `
