@@ -406,6 +406,14 @@
     return {target, stop};
   }
 
+  // 가격 표시: 소수점이 너무 길면(평균 진입가 등) 유효숫자 6자리 정도로 줄임
+  function shortPx(v){
+    const x = toNum(v);
+    if(isNaN(x) || !isFinite(x)) return v;
+    const str = String(v);
+    if(!/\.\d{5,}/.test(str)) return v;
+    return String(Number(x.toPrecision(Math.max(6, String(Math.floor(Math.abs(x))).length + 2))));
+  }
   // ---- partial-sell calculations ----
   function sellsSoldPct(t){
     return (t.sells||[]).reduce((s,x)=> s + (toNum(x.pct)||0), 0);
@@ -1175,7 +1183,7 @@
     const nAdd = Math.max(0, buys.length - 1);
     const buyListHtml = buys.length>1 ? `
       <details style="margin-top:10px;" ${buys.length<=4?'open':''}>
-        <summary style="font-size:12px;color:var(--hdim);cursor:pointer;">진입 내역 · 첫 매수 + 추가 매수 ${nAdd}번 (평균 진입가 ${esc(t.entry)})</summary>
+        <summary style="font-size:12px;color:var(--hdim);cursor:pointer;">진입 내역 · 첫 매수 + 추가 매수 ${nAdd}번 (평균 진입가 ${esc(shortPx(t.entry))})</summary>
         <div style="margin-top:6px;">
         ${buys.map((b,i)=>`
           <div class="ref-hint" style="border-left-color:var(--hdim2);margin-bottom:4px;">
@@ -1210,7 +1218,7 @@
           <span class="trade-name">${esc(t.ticker)}<span class="dir-badge ${t.dir}">${t.dir==='long'?'롱':'숏'}</span><a href="${tvUrl(t.ticker)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="text-decoration:none;font-size:12px;opacity:.85;" title="TradingView에서 보기">📈</a></span>
           ${headerRight}
         </div>
-        <div class="trade-date">${t.date} · 진입 ${esc(t.entry)}${nAdd>0?` · 추가 매수 ${nAdd}번`:''}${sells.length>1?` · ${sells.length}번 나눠 매도`:''}${t.amount?` · 투자금액 ${fmtNum(toNum(t.amount))}원${t.amountUsdt?` (${fmtUsdt(t.amountUsdt)} USDT)`:''}`:''}</div>
+        <div class="trade-date">${t.date} · 진입 ${esc(shortPx(t.entry))}${nAdd>0?` · 추가 매수 ${nAdd}번`:''}${sells.length>1?` · ${sells.length}번 나눠 매도`:''}${t.amount?` · 투자금액 ${fmtNum(toNum(t.amount))}원${t.amountUsdt?` (${fmtUsdt(t.amountUsdt)} USDT)`:''}`:''}</div>
         ${open ? `
         <div class="trade-detail" data-stop-propagation="1">
           ${CATS.filter(c=> t.checklistNotes && t.checklistNotes[c.key]).map(c=>`<div class="q">${c.label}</div><div class="a">${esc(t.checklistNotes[c.key])}</div>`).join('')}
