@@ -1305,6 +1305,7 @@
   const GOAL_START_DATE = '2026-12-01';   // 시작일 (KST)
   const GOAL_START_USDT = 2149.44;        // 시작 잔고 (OKX, 2026-12-01)
   const GOAL_KRW = 100000000;
+  const GOAL_MOVES_FROM = Date.parse('2026-12-14T18:31:00+09:00'); // 이 시각 이후 입금만 빼고(출금은 더함), 그 전 입출금은 지금 잔고 그대로
   function goalSim(r, n, start, rows){
     let acc = start, cash = 0, base = start;
     for(let d=1; d<=n; d++){
@@ -1324,9 +1325,9 @@
   const kstDateStr = ms => new Date(ms + 9*3600e3).toISOString().slice(0,10);
   const goalDayIndex = dateStr => Math.round((Date.parse(dateStr) - Date.parse(GOAL_START_DATE)) / 86400000) + 1;
   function goalActualTotal(){
-    // 실제 총자산 = OKX 잔고 + 시작일 이후 출금 − 시작일 이후 입금 (입금은 번 돈이 아니므로 뺌)
+    // 실제 총자산 = OKX 총잔고(거래+펀딩) 그대로. 단, 12/14 18:31 이후에 새로 넣은 입금은 빼고 출금은 다시 더함 (12/14 요청)
     if(!state.okxBalance || !(toNum(state.okxBalance.totalEq)>0)) return null;
-    const startMs = Date.parse(GOAL_START_DATE+'T00:00:00+09:00');
+    const startMs = GOAL_MOVES_FROM;
     const moved = ((state.okxTransfers&&state.okxTransfers.items)||[]).filter(m=>m.ts>=startMs).reduce((s,m)=>s+m.amt,0);
     return toNum(state.okxBalance.totalEq) - moved;
   }
@@ -1395,7 +1396,7 @@
         <div style="font-size:12px;color:var(--hdim);margin:-4px 0 12px;">시작 ${dateOf(1)} · ${fmtUsdt(GOAL_START_USDT)} USDT · 계좌 절반 투자 · 2배마다 이익 절반 출금(출금액 포함)</div>
         <div class="goal-cards">
           <div class="goal-card"><div class="k">오늘 마감 목표 (${di}일차)</div><div class="v">${man(todayRow.total)}원</div><div class="s">${fmtUsdt(todayRow.total)} USDT</div></div>
-          <div class="goal-card"><div class="k"><span class="live-dot"></span>실제 총자산</div><div class="v">${actual!=null?man(actual)+'원':'-'}</div><div class="s">${actual!=null?fmtUsdt(actual)+' USDT · 잔고+출금':''}</div></div>
+          <div class="goal-card"><div class="k"><span class="live-dot"></span>실제 총자산</div><div class="v">${actual!=null?man(actual)+'원':'-'}</div><div class="s">${actual!=null?fmtUsdt(actual)+' USDT · 거래+펀딩 잔고':''}</div></div>
           <div class="goal-card"><div class="k">목표 대비</div><div class="v ${gap>=0?'pos':'neg'}">${gap!=null?(gap>=0?'+':'')+man(gap)+'원':'-'}</div><div class="s">${gapPct!=null?(gapPct>=0?'+':'')+gapPct.toFixed(1)+'% · '+(gap>=0?'앞서는 중':'뒤처지는 중'):''}</div></div>
           <div class="goal-card"><div class="k">오늘 벌어야 할 돈</div><div class="v">${man(todayRow.profit)}원</div><div class="s">투자금 ${man(todayRow.invest)}원(${fmtUsdt(todayRow.invest)} USDT) × ${(r*100).toFixed(2)}%</div></div>
           <div class="goal-card"><div class="k">1억까지</div><div class="v">${days-di+1}일</div><div class="s">목표일 ${dateOf(days)}</div></div>
